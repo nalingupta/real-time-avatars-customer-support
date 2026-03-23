@@ -1,0 +1,21 @@
+{
+  "name": "keyframelabs-elevenlabs-demo",
+  "version": "1.0.0",
+  "description": "One-click local demo for Keyframe + ElevenLabs agent",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js"
+  },
+  "keywords": [
+    "keyframe",
+    "elevenlabs",
+    "demo"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.5.0",
+    "express": "^4.21.2"
+  }
+}

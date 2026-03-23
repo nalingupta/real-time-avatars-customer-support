@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Keyframe x ElevenLabs One-Click Demo</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+
+      body {
+        margin: 0;
+        font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: radial-gradient(circle at top, #22223b, #121222 45%, #0a0a12);
+        color: #f8f8ff;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+      }
+
+      .app {
+        width: min(92vw, 420px);
+        display: grid;
+        gap: 12px;
+        text-align: center;
+      }
+
+      .title {
+        margin: 0;
+        font-size: 1.35rem;
+      }
+
+      .sub {
+        margin: 0;
+        color: #c6c7de;
+        font-size: 0.92rem;
+      }
+
+      #persona-shell {
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        border-radius: 16px;
+        overflow: hidden;
+        background: #02020a;
+        border: 1px solid #3b3c58;
+        position: relative;
+        display: grid;
+        place-items: center;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      #persona-shell:hover {
+        border-color: #7e83f8;
+        box-shadow: 0 0 0 4px rgba(126, 131, 248, 0.12);
+      }
+
+      #persona-video {
+        width: 100%;
+        height: 100%;
+      }
+
+      .call-btn {
+        padding: 10px 14px;
+        border-radius: 999px;
+        font-weight: 600;
+        letter-spacing: 0.1px;
+        font-size: 0.88rem;
+        background: rgba(16, 16, 30, 0.7);
+        border: 1px solid #45486f;
+        color: #f8f8ff;
+        cursor: pointer;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+      }
+
+      .call-btn:hover {
+        border-color: #7e83f8;
+        box-shadow: 0 0 0 4px rgba(126, 131, 248, 0.12);
+      }
+
+      .call-btn:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+      }
+
+      .status {
+        margin: 0;
+        color: #bac0ff;
+        min-height: 1.3em;
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <h1 class="title">Bujo Customer Support Demo</h1>
+      <p class="sub">Use the button below to start and end the call.</p>
+
+      <section id="persona-shell" aria-label="Persona video container">
+        <div id="persona-video"></div>
+      </section>
+
+      <button id="call-toggle" class="call-btn" type="button">Start Call</button>
+      <p class="status" id="status">Loading configuration...</p>
+    </main>
+
+    <script type="module">
+      import { PersonaView } from "https://esm.sh/@keyframelabs/elements@latest";
+
+      const videoContainer = document.getElementById("persona-video");
+      const statusEl = document.getElementById("status");
+      const callToggleEl = document.getElementById("call-toggle");
+
+      let view = null;
+      let lifecycleState = "idle";
+
+      function setUi(state, text) {
+        lifecycleState = state;
+        statusEl.textContent = text;
+
+        if (state === "connected") {
+          callToggleEl.textContent = "End Call";
+          callToggleEl.disabled = false;
+        } else if (state === "connecting") {
+          callToggleEl.textContent = "Connecting...";
+          callToggleEl.disabled = true;
+        } else if (state === "disconnecting") {
+          callToggleEl.textContent = "Disconnecting...";
+          callToggleEl.disabled = true;
+        } else {
+          callToggleEl.textContent = "Start Call";
+          callToggleEl.disabled = false;
+        }
+      }
+
+      async function loadConfig() {
+        try {
+          const response = await fetch("/api/config");
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.error || "Config fetch failed");
+
+          const modeMap = {
+            auto: "auto-signed URL",
+            static: "static signed URL",
+            missing: "missing signed URL config",
+          };
+          const mode = modeMap[payload?.eleven?.signed_url_mode] || "unknown";
+          setUi("idle", `Ready (${mode}). Click avatar to start the call.`);
+        } catch (error) {
+          setUi("error", `Config error: ${error.message}`);
+        }
+      }
+
+      async function createSessionDetails() {
+        const response = await fetch("/api/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload.error || "Unable to create Keyframe session");
+        }
+
+        return payload;
+      }
+
+      async function createVoiceAgentDetails() {
+        const response = await fetch("/api/voice-agent-details");
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload.details || payload.error || "Unable to create ElevenLabs signed URL");
+        }
+        return payload;
+      }
+
+      async function connectCall() {
+        setUi("connecting", "Requesting secure session and agent URL...");
+        const [sessionDetails, voiceAgentDetails] = await Promise.all([
+          createSessionDetails(),
+          createVoiceAgentDetails(),
+        ]);
+
+        view = new PersonaView({
+          container: videoContainer,
+          sessionDetails,
+          voiceAgentDetails,
+          videoFit: "contain",
+          onStateChange: (status) => {
+            statusEl.textContent = `Call state: ${status}`;
+          },
+          onAgentStateChange: (state) => {
+            if (state) {
+              statusEl.textContent = `Agent state: ${state}`;
+            }
+          },
+          onDisconnect: () => {
+            setUi("idle", "Call ended. Click avatar to start again.");
+          },
+          onError: (err) => {
+            setUi("error", `Runtime error: ${err?.message || String(err)}`);
+          },
+        });
+
+        await view.connect();
+        setUi("connected", "Connected. Speak naturally with your avatar.");
+      }
+
+      async function disconnectCall() {
+        if (!view) return;
+        setUi("disconnecting", "Ending call...");
+        await view.disconnect();
+        view = null;
+        setUi("idle", "Call ended. Click avatar to start again.");
+      }
+
+      callToggleEl.addEventListener("click", async () => {
+        if (lifecycleState === "connecting" || lifecycleState === "disconnecting") return;
+
+        try {
+          if (lifecycleState === "connected") {
+            await disconnectCall();
+          } else {
+            await connectCall();
+          }
+        } catch (error) {
+          setUi("error", `Action failed: ${error.message}`);
+        }
+      });
+
+      await loadConfig();
+    </script>
+  </body>
+</html>
