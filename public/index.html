@@ -145,7 +145,7 @@
             missing: "missing signed URL config",
           };
           const mode = modeMap[payload?.eleven?.signed_url_mode] || "unknown";
-          setUi("idle", `Ready (${mode}). Click avatar to start the call.`);
+          setUi("idle", `Ready (${mode}).`);
         } catch (error) {
           setUi("error", `Config error: ${error.message}`);
         }
